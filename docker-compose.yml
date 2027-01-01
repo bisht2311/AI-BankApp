@@ -1,0 +1,79 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: bankapp_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: Test@123
+      MYSQL_DATABASE: bankapp_db
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pTest@123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    ports:
+      - "3306:3306"
+    volumes:
+      - bankapp_vol:/var/lib/mysql
+    networks:
+      - bankapp_nw
+
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - bankapp_nw
+    volumes:
+      - ollama_vol:/root/.ollama
+    #Once the containers are up need to do --- docker exec -it <ollama> bash
+    #ollama pull tinyllama
+
+  ollama-pull-model:
+    image: ollama/ollama
+    container_name: ollama-pull-model
+    environment:
+      - OLLAMA_HOST=ollama
+    volumes:
+      - ollama_vol:/root/.ollama
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: /bin/sh
+    command: -c "ollama pull tinyllama"
+    networks:
+      - bankapp_nw
+
+  bankapp:
+    build: .
+    container_name: bankapp_frontend
+    ports:
+      - "8080:8080"
+    networks:
+      - bankapp_nw
+    environment:
+      MYSQL_HOST: bankapp_mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: bankapp_db
+      MYSQL_USER: root
+      MYSQL_PASSWORD: Test@123
+      OLLAMA_URL: http://ollama:11434
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ollama-pull-model:
+        condition: service_completed_successfully
+      
+networks:
+  bankapp_nw:
+    driver: bridge
+
+volumes:
+  bankapp_vol:
+  ollama_vol:
